@@ -2,27 +2,32 @@ import { Note, Judgement, JudgeResult, LaneIndex } from '../types';
 import { JUDGE_WINDOWS, MISS_THRESHOLD_MS } from '../constants';
 
 export class JudgeManager {
-  evaluate(lane: LaneIndex, inputMs: number, notes: Note[]): JudgeResult | null {
+  /**
+   * @param offset 判定オフセット(ms)。正=判定を遅らせる、負=早める
+   * @returns deltaMs は符号付き: 負=FAST(早押し), 正=SLOW(遅押し)
+   */
+  evaluate(lane: LaneIndex, inputMs: number, notes: Note[], offset = 0): JudgeResult | null {
+    const adjustedInput = inputMs - offset;
     let closest: Note | null = null;
-    let closestDelta = Infinity;
+    let closestAbsDelta = Infinity;
 
     for (const note of notes) {
       if (note.judged || note.lane !== lane) continue;
-      const delta = Math.abs(note.timeMs - inputMs);
-      if (delta < closestDelta) {
-        closestDelta = delta;
+      const absDelta = Math.abs(note.timeMs - adjustedInput);
+      if (absDelta < closestAbsDelta) {
+        closestAbsDelta = absDelta;
         closest = note;
       }
     }
 
-    if (!closest || closestDelta > JUDGE_WINDOWS.bad) return null;
+    if (!closest || closestAbsDelta > JUDGE_WINDOWS.bad) return null;
 
     let judgement: Judgement;
-    if (closestDelta <= JUDGE_WINDOWS.pgreat) {
+    if (closestAbsDelta <= JUDGE_WINDOWS.pgreat) {
       judgement = 'PGREAT';
-    } else if (closestDelta <= JUDGE_WINDOWS.great) {
+    } else if (closestAbsDelta <= JUDGE_WINDOWS.great) {
       judgement = 'GREAT';
-    } else if (closestDelta <= JUDGE_WINDOWS.good) {
+    } else if (closestAbsDelta <= JUDGE_WINDOWS.good) {
       judgement = 'GOOD';
     } else {
       judgement = 'BAD';
@@ -30,7 +35,9 @@ export class JudgeManager {
 
     closest.judged = true;
     closest.judgement = judgement;
-    return { note: closest, judgement, deltaMs: closestDelta };
+    // Signed delta: negative = FAST (input before note), positive = SLOW (input after note)
+    const signedDelta = adjustedInput - closest.timeMs;
+    return { note: closest, judgement, deltaMs: signedDelta };
   }
 
   checkMisses(currentMs: number, notes: Note[], onMiss: (note: Note) => void): void {

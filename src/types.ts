@@ -34,6 +34,7 @@ export interface PlaySettings {
   sudden: number;
   metronome: boolean;
   playSide: PlaySide;
+  judgeOffset: number; // ms: positive = notes judged later, negative = earlier
 }
 
 export type GamepadMapping = Record<number, LaneIndex>;

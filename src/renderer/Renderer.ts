@@ -2,7 +2,7 @@ import { Note, Judgement, PlaySettings, LaneIndex } from '../types';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT, LANE_WIDTHS, TOTAL_LANE_WIDTH,
   getLaneOffset, getLaneColor, getNoteFillColor,
-  JUDGE_LINE_BASE_Y, NOTE_HEIGHT,
+  JUDGE_LINE_BASE_Y, NOTE_HEIGHT, LEAD_IN_MS,
   greenNumberToHiSpeed, greenNumberToScrollPxPerMs,
   liftToPixels, suddenToPixels,
 } from '../constants';
@@ -10,6 +10,7 @@ import {
 export interface GameRenderState {
   settings: PlaySettings;
   bpm: number;
+  totalMeasures: number;
   notes: Note[];
   currentMs: number;
   combo: number;
@@ -17,6 +18,7 @@ export interface GameRenderState {
   maxCombo: number;
   lastJudgement: Judgement | null;
   lastJudgeTime: number;
+  lastDeltaMs: number; // signed: negative=FAST, positive=SLOW
   lanePressed: (lane: LaneIndex) => boolean;
   counts: Record<Judgement, number>;
 }
@@ -92,6 +94,17 @@ export class Renderer {
     ctx.fillStyle = '#333';
     ctx.fillRect(areaLeft + scaledLaneWidth, 0, 1, ch);
 
+    // Measure lines
+    const msPerMeasure = (60000 / state.bpm) * 4; // 4 beats per measure
+    for (let m = 0; m <= state.totalMeasures; m++) {
+      const measureMs = LEAD_IN_MS + m * msPerMeasure;
+      const deltaMs = measureMs - state.currentMs;
+      const lineY = judgeLineY - (deltaMs * pxPerMs);
+      if (lineY < suddenPx || lineY > judgeLineY + noteH) continue;
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillRect(areaLeft, Math.round(lineY), scaledLaneWidth, 1);
+    }
+
     // Notes
     for (const note of state.notes) {
       if (note.judged) continue;
@@ -144,6 +157,22 @@ export class Renderer {
       const elapsed = state.currentMs - state.lastJudgeTime;
       const alpha = elapsed < 400 ? 1 : 1 - (elapsed - 400) / 200;
       ctx.globalAlpha = alpha;
+
+      // FAST/SLOW (above judgement text)
+      if (state.lastJudgement !== 'POOR' && state.lastDeltaMs !== 0) {
+        const fsFontSize = Math.round(16 * sy);
+        ctx.font = `bold ${fsFontSize}px "Segoe UI", Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        if (state.lastDeltaMs < 0) {
+          ctx.fillStyle = '#4488ff';
+          ctx.fillText('FAST', cw / 2, fieldCenterY - Math.round(24 * sy));
+        } else {
+          ctx.fillStyle = '#ff4444';
+          ctx.fillText('SLOW', cw / 2, fieldCenterY - Math.round(24 * sy));
+        }
+      }
+
+      // Judgement text
       ctx.fillStyle = JUDGE_COLORS[state.lastJudgement];
       ctx.font = `bold ${fontSize}px "Segoe UI", Arial, sans-serif`;
       ctx.textAlign = 'center';

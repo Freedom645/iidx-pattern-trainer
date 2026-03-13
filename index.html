@@ -376,10 +376,15 @@
             <option value="2P">2P (スクラッチ右)</option>
           </select>
         </div>
-        <div class="checkbox-group" style="flex:1; align-self: flex-end; margin-bottom: 0; padding-bottom: 6px;">
-          <input type="checkbox" id="metronome" />
-          <label for="metronome">Metronome</label>
+        <div class="setting-group">
+          <label>判定調整: <span class="range-value" id="offset-value">0</span> ms</label>
+          <input type="range" id="judge-offset" min="-100" max="100" step="1" value="0" />
         </div>
+      </div>
+
+      <div class="checkbox-group">
+        <input type="checkbox" id="metronome" />
+        <label for="metronome">Metronome (メトロノーム)</label>
       </div>
 
       <button class="btn btn-secondary" id="controller-btn" style="margin-bottom: 8px;">
@@ -407,6 +412,8 @@
       <div class="result-row"><span class="label">POOR</span><span class="value poor" id="r-poor">0</span></div>
       <div class="result-row"><span class="label">MAX COMBO</span><span class="value" id="r-combo">0</span></div>
       <div class="result-row"><span class="label">SCORE</span><span class="value" id="r-score" style="color:#00d4ff">0</span></div>
+      <div class="result-row"><span class="label">FAST / SLOW</span><span class="value" id="r-fastslow"><span style="color:#4488ff">0</span> / <span style="color:#ff4444">0</span></span></div>
+      <div class="result-row"><span class="label">平均ズレ</span><span class="value" id="r-delta" style="color:#aaa">0.0 ms</span></div>
       <div class="result-buttons">
         <button class="btn btn-accent" id="retry-btn">RETRY</button>
         <button class="btn btn-secondary" id="back-btn">BACK</button>

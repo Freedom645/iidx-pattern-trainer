@@ -24,6 +24,8 @@ const suddenInput = document.getElementById('sudden') as HTMLInputElement;
 const suddenValue = document.getElementById('sudden-value')!;
 const hsCalcDisplay = document.getElementById('hs-calc-display')!;
 const metronomeCheckbox = document.getElementById('metronome') as HTMLInputElement;
+const judgeOffsetInput = document.getElementById('judge-offset') as HTMLInputElement;
+const offsetValue = document.getElementById('offset-value')!;
 const playSideSelect = document.getElementById('play-side') as HTMLSelectElement;
 const gamepadSelect = document.getElementById('gamepad-select') as HTMLSelectElement;
 const startBtn = document.getElementById('start-btn')!;
@@ -49,6 +51,7 @@ interface SavedSettings {
   metronome: boolean;
   playSide?: PlaySide;
   gamepadIndex?: number | null;
+  judgeOffset?: number;
 }
 
 // ─── Gamepad mapping state ───
@@ -79,6 +82,8 @@ function loadSettings(): void {
     liftInput.value = String(s.lift);
     suddenInput.value = String(s.sudden);
     metronomeCheckbox.checked = s.metronome ?? false;
+    judgeOffsetInput.value = String(s.judgeOffset ?? 0);
+    offsetValue.textContent = String(s.judgeOffset ?? 0);
     playSideSelect.value = s.playSide ?? '1P';
     if (s.gamepadIndex !== undefined && s.gamepadIndex !== null) {
       selectedGamepadIndex = s.gamepadIndex;
@@ -99,6 +104,7 @@ function saveSettings(): void {
     metronome: metronomeCheckbox.checked,
     playSide: playSideSelect.value as PlaySide,
     gamepadIndex: selectedGamepadIndex,
+    judgeOffset: Number(judgeOffsetInput.value),
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -110,6 +116,7 @@ function updateDisplayValues(): void {
   greenValue.textContent = greenInput.value;
   liftValue.textContent = liftInput.value;
   suddenValue.textContent = suddenInput.value;
+  offsetValue.textContent = judgeOffsetInput.value;
 
   const bpm = Number(bpmInput.value);
   const gn = Number(greenInput.value);
@@ -128,6 +135,7 @@ greenInput.addEventListener('input', updateDisplayValues);
 liftInput.addEventListener('input', updateDisplayValues);
 suddenInput.addEventListener('input', updateDisplayValues);
 bpmInput.addEventListener('input', updateDisplayValues);
+judgeOffsetInput.addEventListener('input', updateDisplayValues);
 
 // ─── Screen transitions ───
 function showScreen(screen: 'settings' | 'game' | 'result' | 'controller'): void {
@@ -191,6 +199,7 @@ function getPlaySettings(): PlaySettings {
     sudden: Number(suddenInput.value),
     metronome: metronomeCheckbox.checked,
     playSide: playSideSelect.value as PlaySide,
+    judgeOffset: Number(judgeOffsetInput.value),
   };
 }
 
@@ -236,6 +245,17 @@ function showResult(result: GameResult): void {
   const maxScore = result.totalNotes * 2;
   const pct = maxScore > 0 ? ((result.score / maxScore) * 100).toFixed(1) : '0.0';
   document.getElementById('r-score')!.textContent = `${result.score} / ${maxScore} (${pct}%)`;
+
+  // FAST/SLOW
+  const fsEl = document.getElementById('r-fastslow')!;
+  fsEl.innerHTML = `<span style="color:#4488ff">${result.fastCount}</span> / <span style="color:#ff4444">${result.slowCount}</span>`;
+
+  // Average delta
+  const deltaEl = document.getElementById('r-delta')!;
+  const mean = result.meanDeltaMs;
+  const sign = mean >= 0 ? '+' : '';
+  deltaEl.textContent = `${sign}${mean.toFixed(1)} ms`;
+  deltaEl.style.color = mean < 0 ? '#4488ff' : mean > 0 ? '#ff4444' : '#aaa';
 
   showScreen('result');
 }
