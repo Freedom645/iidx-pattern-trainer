@@ -1,6 +1,6 @@
 import { Game, GameResult } from './core/Game';
 import { generateChart } from './chart/PatternGenerator';
-import { PatternType, PlaySettings, LaneIndex, GamepadMapping } from './types';
+import { PatternType, PlaySettings, PlaySide, LaneIndex, GamepadMapping } from './types';
 import { PreviewRenderer } from './renderer/Renderer';
 import { greenNumberToHiSpeed } from './constants';
 
@@ -24,6 +24,8 @@ const suddenInput = document.getElementById('sudden') as HTMLInputElement;
 const suddenValue = document.getElementById('sudden-value')!;
 const hsCalcDisplay = document.getElementById('hs-calc-display')!;
 const metronomeCheckbox = document.getElementById('metronome') as HTMLInputElement;
+const playSideSelect = document.getElementById('play-side') as HTMLSelectElement;
+const gamepadSelect = document.getElementById('gamepad-select') as HTMLSelectElement;
 const startBtn = document.getElementById('start-btn')!;
 const retryBtn = document.getElementById('retry-btn')!;
 const backBtn = document.getElementById('back-btn')!;
@@ -45,10 +47,13 @@ interface SavedSettings {
   lift: number;
   sudden: number;
   metronome: boolean;
+  playSide?: PlaySide;
+  gamepadIndex?: number | null;
 }
 
 // ─── Gamepad mapping state ───
 let gamepadMapping: GamepadMapping = {};
+let selectedGamepadIndex: number | null = null;
 
 function loadGamepadMapping(): void {
   try {
@@ -74,6 +79,10 @@ function loadSettings(): void {
     liftInput.value = String(s.lift);
     suddenInput.value = String(s.sudden);
     metronomeCheckbox.checked = s.metronome ?? false;
+    playSideSelect.value = s.playSide ?? '1P';
+    if (s.gamepadIndex !== undefined && s.gamepadIndex !== null) {
+      selectedGamepadIndex = s.gamepadIndex;
+    }
     updateDisplayValues();
   } catch { /* ignore */ }
 }
@@ -88,6 +97,8 @@ function saveSettings(): void {
     lift: Number(liftInput.value),
     sudden: Number(suddenInput.value),
     metronome: metronomeCheckbox.checked,
+    playSide: playSideSelect.value as PlaySide,
+    gamepadIndex: selectedGamepadIndex,
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -179,6 +190,7 @@ function getPlaySettings(): PlaySettings {
     lift: Number(liftInput.value),
     sudden: Number(suddenInput.value),
     metronome: metronomeCheckbox.checked,
+    playSide: playSideSelect.value as PlaySide,
   };
 }
 
@@ -200,7 +212,7 @@ function startGame(): void {
   // Small delay to let fullscreen settle before sizing canvas
   requestAnimationFrame(() => {
     resizeGameCanvas();
-    currentGame = new Game(canvas, gamepadMapping);
+    currentGame = new Game(canvas, gamepadMapping, selectedGamepadIndex);
     currentGame.start(chart, play, onGameFinish);
   });
 }
@@ -250,7 +262,7 @@ retryBtn.addEventListener('click', () => {
     enterFullscreen();
     requestAnimationFrame(() => {
       resizeGameCanvas();
-      currentGame = new Game(canvas, gamepadMapping);
+      currentGame = new Game(canvas, gamepadMapping, selectedGamepadIndex);
       currentGame.start(chart, play, onGameFinish);
     });
   }
@@ -295,12 +307,12 @@ function startListening(lane: number): void {
   prevButtonStates = [];
   const gamepads = navigator.getGamepads();
   if (gamepads) {
-    for (const gp of gamepads) {
-      if (gp) {
-        for (let i = 0; i < gp.buttons.length; i++) {
-          prevButtonStates[i] = gp.buttons[i].pressed;
-        }
-        break;
+    const gp = selectedGamepadIndex !== null
+      ? gamepads[selectedGamepadIndex] ?? null
+      : gamepads.find(g => g !== null) ?? null;
+    if (gp) {
+      for (let i = 0; i < gp.buttons.length; i++) {
+        prevButtonStates[i] = gp.buttons[i].pressed;
       }
     }
   }
@@ -309,25 +321,26 @@ function startListening(lane: number): void {
     const gamepads = navigator.getGamepads();
     if (!gamepads) return;
 
-    for (const gp of gamepads) {
-      if (!gp) continue;
+    const gp = selectedGamepadIndex !== null
+      ? gamepads[selectedGamepadIndex] ?? null
+      : gamepads.find(g => g !== null) ?? null;
+    if (!gp) return;
 
-      for (let i = 0; i < gp.buttons.length; i++) {
-        const pressed = gp.buttons[i].pressed;
-        const wasPressed = prevButtonStates[i] ?? false;
+    for (let i = 0; i < gp.buttons.length; i++) {
+      const pressed = gp.buttons[i].pressed;
+      const wasPressed = prevButtonStates[i] ?? false;
 
-        if (pressed && !wasPressed) {
-          for (const key of Object.keys(gamepadMapping)) {
-            if (Number(key) === i) delete gamepadMapping[Number(key)];
-          }
-          gamepadMapping[i] = lane as LaneIndex;
-          saveGamepadMapping();
-          updateMappingDisplay();
-          stopListening();
-          return;
+      if (pressed && !wasPressed) {
+        for (const key of Object.keys(gamepadMapping)) {
+          if (Number(key) === i) delete gamepadMapping[Number(key)];
         }
-        prevButtonStates[i] = pressed;
+        gamepadMapping[i] = lane as LaneIndex;
+        saveGamepadMapping();
+        updateMappingDisplay();
+        stopListening();
+        return;
       }
+      prevButtonStates[i] = pressed;
     }
   }, 16);
 }
@@ -343,18 +356,37 @@ function stopListening(): void {
 
 function updateGpStatus(): void {
   const gamepads = navigator.getGamepads();
-  let found = false;
+  const connected: { index: number; id: string }[] = [];
   if (gamepads) {
-    for (const gp of gamepads) {
-      if (gp) {
-        gpStatus.textContent = `接続: ${gp.id}`;
-        gpStatus.style.color = '#00ff44';
-        found = true;
-        break;
-      }
+    for (let i = 0; i < gamepads.length; i++) {
+      const gp = gamepads[i];
+      if (gp) connected.push({ index: i, id: gp.id });
     }
   }
-  if (!found) {
+
+  // Update dropdown
+  const prevValue = gamepadSelect.value;
+  gamepadSelect.innerHTML = '<option value="">自動検出</option>';
+  for (const gp of connected) {
+    const opt = document.createElement('option');
+    opt.value = String(gp.index);
+    opt.textContent = `#${gp.index}: ${gp.id}`;
+    gamepadSelect.appendChild(opt);
+  }
+  // Restore selection
+  if (selectedGamepadIndex !== null) {
+    gamepadSelect.value = String(selectedGamepadIndex);
+  } else {
+    gamepadSelect.value = prevValue;
+  }
+
+  if (connected.length > 0) {
+    const active = selectedGamepadIndex !== null
+      ? connected.find(g => g.index === selectedGamepadIndex) ?? connected[0]
+      : connected[0];
+    gpStatus.textContent = `接続: ${active.id}`;
+    gpStatus.style.color = '#00ff44';
+  } else {
     gpStatus.textContent = 'コントローラが接続されていません';
     gpStatus.style.color = '#888';
   }
@@ -371,6 +403,12 @@ controllerBtn.addEventListener('click', () => {
     clearInterval(statusPoll);
     showScreen('settings');
   };
+});
+
+gamepadSelect.addEventListener('change', () => {
+  const val = gamepadSelect.value;
+  selectedGamepadIndex = val === '' ? null : Number(val);
+  saveSettings();
 });
 
 gpResetBtn.addEventListener('click', () => {

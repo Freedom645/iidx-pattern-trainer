@@ -38,8 +38,8 @@ export class Game {
 
   private onFinish: ((result: GameResult) => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement, gamepadMapping?: GamepadMapping) {
-    this.input = new InputManager(gamepadMapping);
+  constructor(canvas: HTMLCanvasElement, gamepadMapping?: GamepadMapping, gamepadIndex?: number | null) {
+    this.input = new InputManager(gamepadMapping, gamepadIndex);
     this.judge = new JudgeManager();
     this.audio = new AudioManager();
     this.renderer = new Renderer(canvas);
@@ -83,7 +83,7 @@ export class Game {
     const activeNotes = this.getActiveNotes(currentMs);
 
     // Process input
-    const inputs = this.input.poll(currentMs);
+    const inputs = this.input.poll();
     for (const input of inputs) {
       if (input.pressed) {
         this.audio.playKeySound(input.lane);

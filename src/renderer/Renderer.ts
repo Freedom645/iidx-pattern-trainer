@@ -2,8 +2,9 @@ import { Note, Judgement, PlaySettings, LaneIndex } from '../types';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT, LANE_WIDTHS, TOTAL_LANE_WIDTH,
   getLaneOffset, getLaneColor, getNoteFillColor,
-  JUDGE_LINE_BASE_Y, NOTE_HEIGHT, BASE_SCROLL_SPEED,
-  greenNumberToHiSpeed,
+  JUDGE_LINE_BASE_Y, NOTE_HEIGHT,
+  greenNumberToHiSpeed, greenNumberToScrollPxPerMs,
+  liftToPixels, suddenToPixels,
 } from '../constants';
 
 export interface GameRenderState {
@@ -44,20 +45,37 @@ export class Renderer {
     ctx.clearRect(0, 0, cw, ch);
 
     const { settings } = state;
+    const is2P = settings.playSide === '2P';
+    // HI-SPEED is for display only; scroll speed is derived directly from green number
     const hiSpeed = greenNumberToHiSpeed(settings.greenNumber, state.bpm, settings.lift, settings.sudden);
-    const judgeLineY = JUDGE_LINE_BASE_Y - settings.lift;
-    const pxPerMs = BASE_SCROLL_SPEED * hiSpeed;
-    const areaLeft = Math.round((cw - TOTAL_LANE_WIDTH) / 2);
+
+    // Scale factor: fit CANVAS_HEIGHT (design coords) into actual canvas height
+    const sy = ch / CANVAS_HEIGHT;
+    const laneScale = sy;
+    const scaledLaneWidth = Math.round(TOTAL_LANE_WIDTH * laneScale);
+    const areaLeft = Math.round((cw - scaledLaneWidth) / 2);
+
+    // Convert white numbers to scaled pixels
+    const liftPx = liftToPixels(settings.lift) * sy;
+    const suddenPx = suddenToPixels(settings.sudden, settings.lift) * sy;
+    const judgeLineY = Math.round(JUDGE_LINE_BASE_Y * sy - liftPx);
+    // Scroll speed: BPM-independent, derived from green number definition
+    const pxPerMs = greenNumberToScrollPxPerMs(settings.greenNumber, settings.sudden) * sy;
+    const noteH = Math.round(NOTE_HEIGHT * sy);
+
+    // Helper: lane X and width in scaled coordinates
+    const laneX = (lane: LaneIndex) => areaLeft + Math.round(getLaneOffset(lane, is2P) * laneScale);
+    const laneW = (lane: LaneIndex) => Math.round(LANE_WIDTHS[lane] * laneScale);
 
     // Background
     ctx.fillStyle = '#111';
-    ctx.fillRect(areaLeft, 0, TOTAL_LANE_WIDTH, ch);
+    ctx.fillRect(areaLeft, 0, scaledLaneWidth, ch);
 
     // Lane separators and backgrounds
     for (let i = 0; i <= 7; i++) {
       const lane = i as LaneIndex;
-      const lx = areaLeft + getLaneOffset(lane);
-      const w = LANE_WIDTHS[lane];
+      const lx = laneX(lane);
+      const w = laneW(lane);
       const baseColor = getLaneColor(lane);
 
       ctx.fillStyle = state.lanePressed(lane) ? baseColor + '30' : baseColor + '10';
@@ -65,14 +83,14 @@ export class Renderer {
 
       if (state.lanePressed(lane)) {
         ctx.fillStyle = baseColor + '40';
-        ctx.fillRect(lx, judgeLineY - 60, w, 60);
+        ctx.fillRect(lx, judgeLineY - Math.round(60 * sy), w, Math.round(60 * sy));
       }
 
       ctx.fillStyle = '#333';
       ctx.fillRect(lx, 0, 1, ch);
     }
     ctx.fillStyle = '#333';
-    ctx.fillRect(areaLeft + TOTAL_LANE_WIDTH, 0, 1, ch);
+    ctx.fillRect(areaLeft + scaledLaneWidth, 0, 1, ch);
 
     // Notes
     for (const note of state.notes) {
@@ -80,81 +98,91 @@ export class Renderer {
       const deltaMs = note.timeMs - state.currentMs;
       const noteY = judgeLineY - (deltaMs * pxPerMs);
 
-      if (noteY > ch + NOTE_HEIGHT) continue;
-      if (noteY < -NOTE_HEIGHT) continue;
-      if (noteY < settings.sudden) continue;
+      if (noteY > judgeLineY + noteH) continue; // don't draw below judge line
+      if (noteY < -noteH) continue;
+      if (noteY < suddenPx) continue;
 
-      const nx = areaLeft + getLaneOffset(note.lane);
-      const w = LANE_WIDTHS[note.lane];
+      const nx = laneX(note.lane);
+      const w = laneW(note.lane);
 
       ctx.fillStyle = getNoteFillColor(note.lane);
-      ctx.fillRect(nx, noteY - NOTE_HEIGHT / 2, w, NOTE_HEIGHT);
+      ctx.fillRect(nx, noteY - noteH / 2, w, noteH);
 
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.fillRect(nx, noteY - NOTE_HEIGHT / 2, w, 2);
+      ctx.fillRect(nx, noteY - noteH / 2, w, 2);
     }
 
     // Judge line
     ctx.fillStyle = '#ff0000';
-    ctx.fillRect(areaLeft, judgeLineY - 1, TOTAL_LANE_WIDTH, 3);
+    ctx.fillRect(areaLeft, judgeLineY - 1, scaledLaneWidth, 3);
 
     // Sudden+ cover
-    if (settings.sudden > 0) {
+    if (suddenPx > 0) {
       ctx.fillStyle = '#000000cc';
-      ctx.fillRect(areaLeft, 0, TOTAL_LANE_WIDTH, settings.sudden);
+      ctx.fillRect(areaLeft, 0, scaledLaneWidth, suddenPx);
     }
 
-    // Lift area
-    if (settings.lift > 0) {
+    // Lift area (covers from judge line to bottom)
+    if (liftPx > 0) {
       ctx.fillStyle = '#000000dd';
-      ctx.fillRect(areaLeft, judgeLineY + 2, TOTAL_LANE_WIDTH, settings.lift + 60);
+      ctx.fillRect(areaLeft, judgeLineY + 2, scaledLaneWidth, ch - judgeLineY);
     }
 
-    // Judge text
-    if (state.lastJudgement && state.currentMs - state.lastJudgeTime < 500) {
-      const alpha = 1 - (state.currentMs - state.lastJudgeTime) / 500;
+    // Bottom area below original judge line position (always dark)
+    const baseJudgeY = Math.round(JUDGE_LINE_BASE_Y * sy);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(areaLeft, baseJudgeY + 2, scaledLaneWidth, ch - baseJudgeY);
+
+    // Judge text + Combo (IIDX style: centered in visible play field)
+    const visibleTop = suddenPx;
+    const visibleBottom = judgeLineY;
+    const fieldCenterY = (visibleTop + visibleBottom) / 2 + (visibleBottom - visibleTop) * 0.12;
+    const fontSize = Math.round(28 * sy);
+    const comboFontSize = Math.round(36 * sy);
+
+    if (state.lastJudgement && state.currentMs - state.lastJudgeTime < 600) {
+      const elapsed = state.currentMs - state.lastJudgeTime;
+      const alpha = elapsed < 400 ? 1 : 1 - (elapsed - 400) / 200;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = JUDGE_COLORS[state.lastJudgement];
-      ctx.font = 'bold 28px "Segoe UI", Arial, sans-serif';
+      ctx.font = `bold ${fontSize}px "Segoe UI", Arial, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(state.lastJudgement, cw / 2, judgeLineY + 50);
+      ctx.fillText(state.lastJudgement, cw / 2, fieldCenterY);
       ctx.globalAlpha = 1;
     }
 
-    // Combo
     if (state.combo > 1) {
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 36px "Segoe UI", Arial, sans-serif';
+      ctx.font = `bold ${comboFontSize}px "Segoe UI", Arial, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(String(state.combo), cw / 2, judgeLineY + 90);
-      ctx.font = '13px "Segoe UI", Arial, sans-serif';
-      ctx.fillStyle = '#aaa';
-      ctx.fillText('COMBO', cw / 2, judgeLineY + 106);
+      ctx.fillText(String(state.combo), cw / 2, fieldCenterY + Math.round(38 * sy));
     }
 
     // HUD
+    const hudFontSize = Math.max(12, Math.round(12 * sy));
     ctx.textAlign = 'left';
-    ctx.font = '12px monospace';
-    const hudX = areaLeft + 6;
-    const topY = Math.max(settings.sudden + 18, 18);
+    ctx.font = `${hudFontSize}px monospace`;
+    const hudX = areaLeft + Math.round(6 * sy);
+    const topY = Math.max(suddenPx + Math.round(18 * sy), Math.round(18 * sy));
     ctx.fillStyle = '#888';
     ctx.fillText(`BPM ${state.bpm} | GN ${settings.greenNumber} | HS ${hiSpeed.toFixed(2)}`, hudX, topY);
 
     ctx.textAlign = 'right';
-    ctx.font = 'bold 14px monospace';
+    ctx.font = `bold ${Math.max(14, Math.round(14 * sy))}px monospace`;
     ctx.fillStyle = '#00d4ff';
-    ctx.fillText(`${state.score}`, areaLeft + TOTAL_LANE_WIDTH - 6, topY);
+    ctx.fillText(`${state.score}`, areaLeft + scaledLaneWidth - Math.round(6 * sy), topY);
     ctx.textAlign = 'left';
 
     // Judge counts on the right side
-    const sideX = areaLeft + TOTAL_LANE_WIDTH + 14;
+    const sideX = areaLeft + scaledLaneWidth + Math.round(14 * sy);
+    const countFontSize = Math.max(12, Math.round(12 * sy));
     if (sideX + 100 < cw) {
-      ctx.font = '12px monospace';
-      let sy = 100;
+      ctx.font = `${countFontSize}px monospace`;
+      let countY = Math.round(100 * sy);
       for (const j of ['PGREAT', 'GREAT', 'GOOD', 'BAD', 'POOR'] as Judgement[]) {
         ctx.fillStyle = JUDGE_COLORS[j];
-        ctx.fillText(`${j}: ${state.counts[j]}`, sideX, sy);
-        sy += 18;
+        ctx.fillText(`${j}: ${state.counts[j]}`, sideX, countY);
+        countY += Math.round(18 * sy);
       }
     }
   }
@@ -220,12 +248,15 @@ export class PreviewRenderer {
     const greenNumber = this._greenNumber;
 
     const hiSpeed = greenNumberToHiSpeed(greenNumber, bpm, lift, sudden);
-    const pxPerMs = BASE_SCROLL_SPEED * hiSpeed;
+    const pxPerMs = greenNumberToScrollPxPerMs(greenNumber, sudden);
+
+    const liftPx = liftToPixels(lift);
+    const suddenPx = suddenToPixels(sudden, lift);
 
     const areaLeft = Math.round((CANVAS_WIDTH - TOTAL_LANE_WIDTH) / 2 * scaleX);
     const laneWidth = Math.round(TOTAL_LANE_WIDTH * scaleX);
-    const judgeY = Math.round((JUDGE_LINE_BASE_Y - lift) * scaleY);
-    const suddenY = Math.round(sudden * scaleY);
+    const judgeY = Math.round((JUDGE_LINE_BASE_Y - liftPx) * scaleY);
+    const suddenY = Math.round(suddenPx * scaleY);
 
     const elapsed = performance.now() - this.startTime;
 
@@ -254,7 +285,7 @@ export class PreviewRenderer {
     for (let ni = -30; ni < 50; ni++) {
       const noteTimeOffset = ni * noteInterval;
       const deltaMs = noteTimeOffset - elapsed;
-      const rawY = (JUDGE_LINE_BASE_Y - lift) - (deltaMs * pxPerMs);
+      const rawY = (JUDGE_LINE_BASE_Y - liftPx) - (deltaMs * pxPerMs);
       const noteY = Math.round(rawY * scaleY);
 
       if (noteY > h + noteH || noteY < -noteH) continue;
@@ -284,7 +315,7 @@ export class PreviewRenderer {
     ctx.fillRect(areaLeft, judgeY - 1, laneWidth, 2);
 
     // Sudden+ cover
-    if (sudden > 0) {
+    if (suddenPx > 0) {
       ctx.fillStyle = '#000000dd';
       ctx.fillRect(areaLeft, 0, laneWidth, suddenY);
       ctx.fillStyle = '#ff8800';
@@ -294,7 +325,7 @@ export class PreviewRenderer {
     }
 
     // Lift area
-    if (lift > 0) {
+    if (liftPx > 0) {
       ctx.fillStyle = '#000000dd';
       ctx.fillRect(areaLeft, judgeY + 1, laneWidth, h - judgeY);
       ctx.fillStyle = '#ff8800';

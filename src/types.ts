@@ -26,11 +26,14 @@ export type PatternType =
   | 'random'
   | 'scratch-mix';
 
+export type PlaySide = '1P' | '2P';
+
 export interface PlaySettings {
   greenNumber: number;
   lift: number;
   sudden: number;
   metronome: boolean;
+  playSide: PlaySide;
 }
 
 export type GamepadMapping = Record<number, LaneIndex>;

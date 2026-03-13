@@ -12,20 +12,26 @@ const KEY_MAP: Record<string, LaneIndex> = {
   'KeyV': 7,
 };
 
+const DEFAULT_GAMEPAD_MAPPING: GamepadMapping = {
+  0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7,
+  7: 0, 8: 0,
+};
+
 export class InputManager {
   private queue: InputEvent[] = [];
   private prevGamepadButtons: boolean[] = [];
   private gamepadMapping: GamepadMapping;
+  private gamepadIndex: number | null;
   private lanePressed: boolean[] = new Array(8).fill(false);
 
-  constructor(gamepadMapping?: GamepadMapping) {
+  constructor(gamepadMapping?: GamepadMapping, gamepadIndex?: number | null) {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
 
-    this.gamepadMapping = gamepadMapping ?? {
-      0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7,
-      7: 0, 8: 0,
-    };
+    this.gamepadMapping = (gamepadMapping && Object.keys(gamepadMapping).length > 0)
+      ? gamepadMapping
+      : DEFAULT_GAMEPAD_MAPPING;
+    this.gamepadIndex = gamepadIndex ?? null;
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -51,34 +57,44 @@ export class InputManager {
     return this.lanePressed[lane];
   }
 
-  poll(currentMs: number): InputEvent[] {
-    this.pollGamepad(currentMs);
+  poll(): InputEvent[] {
+    this.pollGamepad();
     const events = [...this.queue];
     this.queue.length = 0;
     return events;
   }
 
-  private pollGamepad(currentMs: number): void {
+  private pollGamepad(): void {
     const gamepads = navigator.getGamepads();
     if (!gamepads) return;
 
-    for (const gp of gamepads) {
-      if (!gp) continue;
+    // Use specified gamepad index, or find the first connected one
+    const gp = this.gamepadIndex !== null
+      ? gamepads[this.gamepadIndex] ?? null
+      : this.findFirstGamepad(gamepads);
+    if (!gp) return;
 
-      for (let i = 0; i < gp.buttons.length; i++) {
-        const pressed = gp.buttons[i].pressed;
-        const wasPressed = this.prevGamepadButtons[i] ?? false;
+    const now = performance.now();
+    for (let i = 0; i < gp.buttons.length; i++) {
+      const pressed = gp.buttons[i].pressed;
+      const wasPressed = this.prevGamepadButtons[i] ?? false;
 
-        if (pressed !== wasPressed) {
-          const lane = this.gamepadMapping[i];
-          if (lane !== undefined) {
-            this.queue.push({ lane, pressed, timestampMs: currentMs });
-            this.lanePressed[lane] = pressed;
-          }
+      if (pressed !== wasPressed) {
+        const lane = this.gamepadMapping[i];
+        if (lane !== undefined) {
+          this.queue.push({ lane, pressed, timestampMs: now });
+          this.lanePressed[lane] = pressed;
         }
-        this.prevGamepadButtons[i] = pressed;
       }
+      this.prevGamepadButtons[i] = pressed;
     }
+  }
+
+  private findFirstGamepad(gamepads: (Gamepad | null)[]): Gamepad | null {
+    for (const gp of gamepads) {
+      if (gp) return gp;
+    }
+    return null;
   }
 
   destroy(): void {
