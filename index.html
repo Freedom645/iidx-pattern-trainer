@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IIDX Pattern Trainer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a0a;
+      color: #fff;
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      overflow-y: auto;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 20px 0;
+    }
+    #app { position: relative; }
+
+    /* Settings Screen */
+    #settings-screen {
+      width: 560px;
+      padding: 24px;
+      background: #1a1a2e;
+      border-radius: 12px;
+      border: 1px solid #333;
+    }
+    #settings-screen h1 {
+      text-align: center;
+      font-size: 24px;
+      margin-bottom: 20px;
+      color: #00d4ff;
+    }
+    .section-title {
+      font-size: 14px;
+      color: #00d4ff;
+      border-bottom: 1px solid #333;
+      padding-bottom: 4px;
+      margin: 16px 0 10px;
+    }
+    .setting-group {
+      margin-bottom: 12px;
+    }
+    .setting-group label {
+      display: block;
+      font-size: 13px;
+      color: #aaa;
+      margin-bottom: 4px;
+    }
+    .setting-group select,
+    .setting-group input[type="range"],
+    .setting-group input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      background: #0f0f23;
+      color: #fff;
+      border: 1px solid #444;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .setting-row {
+      display: flex;
+      gap: 12px;
+    }
+    .setting-row .setting-group { flex: 1; }
+    .range-value {
+      display: inline-block;
+      min-width: 40px;
+      text-align: right;
+      color: #00d4ff;
+      font-weight: bold;
+    }
+    .green-number-display {
+      font-size: 28px;
+      color: #00ff44;
+      font-weight: bold;
+      text-align: center;
+      font-family: monospace;
+    }
+    .green-number-label {
+      font-size: 11px;
+      color: #888;
+      text-align: center;
+    }
+
+    /* Checkbox style */
+    .checkbox-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .checkbox-group input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #00d4ff;
+    }
+    .checkbox-group label {
+      font-size: 14px;
+      color: #ccc;
+      cursor: pointer;
+    }
+
+    /* Preview area */
+    .preview-container {
+      display: flex;
+      gap: 16px;
+      align-items: stretch;
+    }
+    .preview-controls { flex: 1; }
+    .preview-canvas-wrap {
+      flex: 0 0 160px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #preview-canvas {
+      border: 1px solid #333;
+      border-radius: 4px;
+      background: #000;
+    }
+    .preview-label {
+      font-size: 11px;
+      color: #666;
+      margin-top: 4px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.85; }
+    #start-btn {
+      padding: 14px;
+      font-size: 18px;
+      margin-top: 20px;
+      background: linear-gradient(135deg, #0066cc, #00aaff);
+    }
+    .btn-secondary { background: #444; }
+    .btn-accent { background: #0066cc; }
+    .key-hint {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 11px;
+      color: #666;
+    }
+
+    /* Game Screen */
+    #game-screen {
+      display: none;
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+      z-index: 100;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #000;
+    }
+    /* Fullscreen styles */
+    body.fullscreen { overflow: hidden; }
+    #game-screen:-webkit-full-screen,
+    #game-screen:fullscreen {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Result Screen */
+    #result-screen {
+      display: none;
+      width: 400px;
+      padding: 32px;
+      background: #1a1a2e;
+      border-radius: 12px;
+      border: 1px solid #333;
+      text-align: center;
+    }
+    #result-screen h2 {
+      font-size: 22px;
+      color: #00d4ff;
+      margin-bottom: 20px;
+    }
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid #222;
+      font-size: 15px;
+    }
+    .result-row .label { color: #aaa; }
+    .result-row .value { font-weight: bold; }
+    .result-row .value.pgreat { color: #ffee00; }
+    .result-row .value.great { color: #ffaa00; }
+    .result-row .value.good { color: #00cc44; }
+    .result-row .value.bad { color: #cc44ff; }
+    .result-row .value.poor { color: #cc0000; }
+    .result-buttons {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .result-buttons button { flex: 1; }
+
+    /* Controller Config Screen */
+    #controller-screen {
+      display: none;
+      width: 480px;
+      padding: 24px;
+      background: #1a1a2e;
+      border-radius: 12px;
+      border: 1px solid #333;
+    }
+    #controller-screen h2 {
+      text-align: center;
+      font-size: 20px;
+      color: #00d4ff;
+      margin-bottom: 8px;
+    }
+    .controller-status {
+      text-align: center;
+      font-size: 13px;
+      color: #888;
+      margin-bottom: 16px;
+    }
+    .mapping-list {
+      list-style: none;
+    }
+    .mapping-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      margin-bottom: 6px;
+      background: #0f0f23;
+      border-radius: 6px;
+      border: 1px solid #333;
+    }
+    .mapping-item.active {
+      border-color: #00d4ff;
+      background: #0f1a30;
+    }
+    .mapping-lane {
+      font-weight: bold;
+      font-size: 15px;
+    }
+    .mapping-lane.scratch { color: #ff3333; }
+    .mapping-lane.white { color: #e0e0e0; }
+    .mapping-lane.blue { color: #5599ff; }
+    .mapping-btn-label {
+      font-size: 13px;
+      color: #aaa;
+    }
+    .mapping-btn-value {
+      font-size: 14px;
+      color: #00ff44;
+      font-family: monospace;
+    }
+    .mapping-assign-btn {
+      padding: 4px 12px;
+      font-size: 12px;
+      background: #333;
+      color: #fff;
+      border: 1px solid #555;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .mapping-assign-btn:hover { background: #444; }
+    .mapping-assign-btn.listening {
+      background: #003366;
+      border-color: #00d4ff;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    .controller-buttons {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .controller-buttons button { flex: 1; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Settings Screen -->
+    <div id="settings-screen">
+      <h1>IIDX Pattern Trainer</h1>
+
+      <div class="setting-group">
+        <label>Pattern Type</label>
+        <select id="pattern-type">
+          <option value="same-color-stairs">同色階段 (白鍵)</option>
+          <option value="mixed-color-stairs">混色階段</option>
+          <option value="trill">トリル</option>
+          <option value="double-trill">二重トリル</option>
+          <option value="chord">同時押し</option>
+          <option value="random">乱打</option>
+          <option value="scratch-mix">皿複合</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-group">
+          <label>BPM</label>
+          <input type="number" id="bpm" value="150" min="60" max="300" step="1" />
+        </div>
+        <div class="setting-group">
+          <label>小節数</label>
+          <input type="number" id="measures" value="8" min="2" max="32" step="1" />
+        </div>
+        <div class="setting-group">
+          <label>音符間隔</label>
+          <select id="division">
+            <option value="4">4分</option>
+            <option value="8" selected>8分</option>
+            <option value="16">16分</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="section-title">SPEED / DISPLAY</div>
+
+      <div class="preview-container">
+        <div class="preview-controls">
+          <div class="setting-group">
+            <label>緑数字 (GREEN NUMBER): <span class="range-value" id="green-value">300</span></label>
+            <input type="range" id="green-number" min="100" max="1200" step="10" value="300" />
+            <div class="green-number-label">
+              小さい = 速い / 大きい = 遅い
+              <span style="margin-left:8px;" id="hs-calc-display">HS: --</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-group">
+              <label>LIFT: <span class="range-value" id="lift-value">0</span></label>
+              <input type="range" id="lift" min="0" max="400" step="10" value="0" />
+            </div>
+            <div class="setting-group">
+              <label>SUDDEN+: <span class="range-value" id="sudden-value">0</span></label>
+              <input type="range" id="sudden" min="0" max="400" step="10" value="0" />
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-canvas-wrap">
+          <canvas id="preview-canvas" width="160" height="280"></canvas>
+          <span class="preview-label">Preview</span>
+        </div>
+      </div>
+
+      <div class="section-title">OPTIONS</div>
+
+      <div class="checkbox-group">
+        <input type="checkbox" id="metronome" />
+        <label for="metronome">Metronome (メトロノーム)</label>
+      </div>
+
+      <button class="btn btn-secondary" id="controller-btn" style="margin-bottom: 8px;">
+        Controller Settings (コントローラ設定)
+      </button>
+
+      <button class="btn" id="start-btn">START</button>
+      <div class="key-hint">
+        Keys: [Shift]=SCR [Z][S][X][D][C][F][V] = 1~7鍵 / [ESC]=中断
+      </div>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="game-screen">
+      <canvas id="game-canvas"></canvas>
+    </div>
+
+    <!-- Result Screen -->
+    <div id="result-screen">
+      <h2>RESULT</h2>
+      <div class="result-row"><span class="label">PGREAT</span><span class="value pgreat" id="r-pgreat">0</span></div>
+      <div class="result-row"><span class="label">GREAT</span><span class="value great" id="r-great">0</span></div>
+      <div class="result-row"><span class="label">GOOD</span><span class="value good" id="r-good">0</span></div>
+      <div class="result-row"><span class="label">BAD</span><span class="value bad" id="r-bad">0</span></div>
+      <div class="result-row"><span class="label">POOR</span><span class="value poor" id="r-poor">0</span></div>
+      <div class="result-row"><span class="label">MAX COMBO</span><span class="value" id="r-combo">0</span></div>
+      <div class="result-row"><span class="label">SCORE</span><span class="value" id="r-score" style="color:#00d4ff">0</span></div>
+      <div class="result-buttons">
+        <button class="btn btn-accent" id="retry-btn">RETRY</button>
+        <button class="btn btn-secondary" id="back-btn">BACK</button>
+      </div>
+    </div>
+
+    <!-- Controller Config Screen -->
+    <div id="controller-screen">
+      <h2>Controller Settings</h2>
+      <div class="controller-status" id="gp-status">コントローラが接続されていません</div>
+
+      <ul class="mapping-list" id="mapping-list">
+        <li class="mapping-item" data-lane="0">
+          <span class="mapping-lane scratch">SCR</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-0">--</span></span>
+          <button class="mapping-assign-btn" data-lane="0">設定</button>
+        </li>
+        <li class="mapping-item" data-lane="1">
+          <span class="mapping-lane white">1鍵</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-1">--</span></span>
+          <button class="mapping-assign-btn" data-lane="1">設定</button>
+        </li>
+        <li class="mapping-item" data-lane="2">
+          <span class="mapping-lane blue">2鍵</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-2">--</span></span>
+          <button class="mapping-assign-btn" data-lane="2">設定</button>
+        </li>
+        <li class="mapping-item" data-lane="3">
+          <span class="mapping-lane white">3鍵</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-3">--</span></span>
+          <button class="mapping-assign-btn" data-lane="3">設定</button>
+        </li>
+        <li class="mapping-item" data-lane="4">
+          <span class="mapping-lane blue">4鍵</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-4">--</span></span>
+          <button class="mapping-assign-btn" data-lane="4">設定</button>
+        </li>
+        <li class="mapping-item" data-lane="5">
+          <span class="mapping-lane white">5鍵</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-5">--</span></span>
+          <button class="mapping-assign-btn" data-lane="5">設定</button>
+        </li>
+        <li class="mapping-item" data-lane="6">
+          <span class="mapping-lane blue">6鍵</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-6">--</span></span>
+          <button class="mapping-assign-btn" data-lane="6">設定</button>
+        </li>
+        <li class="mapping-item" data-lane="7">
+          <span class="mapping-lane white">7鍵</span>
+          <span><span class="mapping-btn-label">Button: </span><span class="mapping-btn-value" id="map-btn-7">--</span></span>
+          <button class="mapping-assign-btn" data-lane="7">設定</button>
+        </li>
+      </ul>
+
+      <div class="controller-buttons">
+        <button class="btn btn-accent" id="gp-done-btn">完了</button>
+        <button class="btn btn-secondary" id="gp-reset-btn">リセット</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
