@@ -21,7 +21,7 @@
 
     /* Settings Screen */
     #settings-screen {
-      width: 560px;
+      width: 580px;
       padding: 24px;
       background: #1a1a2e;
       border-radius: 12px;
@@ -30,9 +30,132 @@
     #settings-screen h1 {
       text-align: center;
       font-size: 24px;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
       color: #00d4ff;
     }
+
+    /* ─── Pattern Selector (Card-based) ─── */
+    .pattern-selector {
+      margin-bottom: 16px;
+    }
+    .pattern-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 10px;
+      min-height: 20px;
+    }
+    .breadcrumb-item {
+      cursor: pointer;
+      color: #00d4ff;
+      transition: opacity 0.15s;
+    }
+    .breadcrumb-item:hover { opacity: 0.7; }
+    .breadcrumb-sep { color: #555; margin: 0 2px; }
+    .breadcrumb-current { color: #ccc; }
+
+    .pattern-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .pattern-card {
+      background: #0f0f23;
+      border: 2px solid #333;
+      border-radius: 8px;
+      padding: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .pattern-card:hover {
+      border-color: #0088cc;
+      background: #141430;
+    }
+    .pattern-card.selected {
+      border-color: #00d4ff;
+      background: #0f1a30;
+    }
+    .pattern-card canvas {
+      width: 100%;
+      height: 56px;
+      border-radius: 4px;
+      background: #000;
+      display: block;
+    }
+    .pattern-card-label {
+      font-size: 12px;
+      color: #ccc;
+      margin-top: 4px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      width: 100%;
+    }
+
+    .selected-pattern-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 12px;
+      background: #0f1a30;
+      border: 1px solid #00d4ff44;
+      border-radius: 6px;
+      font-size: 13px;
+      min-height: 38px;
+    }
+    .selected-pattern-bar .sel-label {
+      color: #888;
+      font-size: 11px;
+    }
+    .selected-pattern-bar .sel-name {
+      color: #00d4ff;
+      font-weight: bold;
+    }
+
+    /* ─── Chart settings row (BPM, measures, division) ─── */
+    .chart-settings-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .chart-settings-row .setting-group { flex: 1; }
+
+    /* ─── Tabs ─── */
+    .settings-tabs {
+      display: flex;
+      border-bottom: 2px solid #333;
+      margin-bottom: 14px;
+    }
+    .settings-tab {
+      flex: 1;
+      padding: 8px 0;
+      text-align: center;
+      font-size: 13px;
+      font-weight: bold;
+      color: #888;
+      cursor: pointer;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .settings-tab:hover { color: #ccc; }
+    .settings-tab.active {
+      color: #00d4ff;
+      border-bottom-color: #00d4ff;
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* ─── Shared form styles ─── */
     .section-title {
       font-size: 14px;
       color: #00d4ff;
@@ -144,7 +267,7 @@
     #start-btn {
       padding: 14px;
       font-size: 18px;
-      margin-top: 20px;
+      margin-top: 16px;
       background: linear-gradient(135deg, #0066cc, #00aaff);
     }
     .btn-secondary { background: #444; }
@@ -303,20 +426,18 @@
     <div id="settings-screen">
       <h1>IIDX Pattern Trainer</h1>
 
-      <div class="setting-group">
-        <label>Pattern Type</label>
-        <select id="pattern-type">
-          <option value="same-color-stairs">同色階段 (白鍵)</option>
-          <option value="mixed-color-stairs">混色階段</option>
-          <option value="trill">トリル</option>
-          <option value="double-trill">二重トリル</option>
-          <option value="chord">同時押し</option>
-          <option value="random">乱打</option>
-          <option value="scratch-mix">皿複合</option>
-        </select>
+      <!-- Pattern Selector (Card-based) -->
+      <div class="pattern-selector">
+        <div class="pattern-breadcrumb" id="pattern-breadcrumb"></div>
+        <div class="pattern-cards" id="pattern-cards"></div>
+        <div class="selected-pattern-bar" id="selected-pattern-bar">
+          <span class="sel-label">SELECT:</span>
+          <span class="sel-name" id="selected-pattern-name">---</span>
+        </div>
       </div>
 
-      <div class="setting-row">
+      <!-- Chart generation settings -->
+      <div class="chart-settings-row">
         <div class="setting-group">
           <label>BPM</label>
           <input type="number" id="bpm" value="150" min="60" max="300" step="1" />
@@ -335,61 +456,67 @@
         </div>
       </div>
 
-      <div class="section-title">SPEED / DISPLAY</div>
+      <!-- Tabs: Speed / Options -->
+      <div class="settings-tabs">
+        <button class="settings-tab active" data-tab="speed">SPEED / DISPLAY</button>
+        <button class="settings-tab" data-tab="options">OPTIONS</button>
+      </div>
 
-      <div class="preview-container">
-        <div class="preview-controls">
+      <div class="tab-content active" id="tab-speed">
+        <div class="preview-container">
+          <div class="preview-controls">
+            <div class="setting-group">
+              <label>緑数字 (GREEN NUMBER): <span class="range-value" id="green-value">300</span></label>
+              <input type="range" id="green-number" min="100" max="1200" step="10" value="300" />
+              <div class="green-number-label">
+                小さい = 速い / 大きい = 遅い
+                <span style="margin-left:8px;" id="hs-calc-display">HS: --</span>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-group">
+                <label>LIFT (白数字): <span class="range-value" id="lift-value">0</span></label>
+                <input type="range" id="lift" min="0" max="1000" step="10" value="0" />
+              </div>
+              <div class="setting-group">
+                <label>SUD+ (白数字): <span class="range-value" id="sudden-value">0</span></label>
+                <input type="range" id="sudden" min="0" max="1000" step="10" value="0" />
+              </div>
+            </div>
+          </div>
+
+          <div class="preview-canvas-wrap">
+            <canvas id="preview-canvas" width="160" height="280"></canvas>
+            <span class="preview-label">Preview</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-options">
+        <div class="setting-row">
           <div class="setting-group">
-            <label>緑数字 (GREEN NUMBER): <span class="range-value" id="green-value">300</span></label>
-            <input type="range" id="green-number" min="100" max="1200" step="10" value="300" />
-            <div class="green-number-label">
-              小さい = 速い / 大きい = 遅い
-              <span style="margin-left:8px;" id="hs-calc-display">HS: --</span>
-            </div>
+            <label>プレイサイド</label>
+            <select id="play-side">
+              <option value="1P">1P (スクラッチ左)</option>
+              <option value="2P">2P (スクラッチ右)</option>
+            </select>
           </div>
-
-          <div class="setting-row">
-            <div class="setting-group">
-              <label>LIFT (白数字): <span class="range-value" id="lift-value">0</span></label>
-              <input type="range" id="lift" min="0" max="1000" step="10" value="0" />
-            </div>
-            <div class="setting-group">
-              <label>SUD+ (白数字): <span class="range-value" id="sudden-value">0</span></label>
-              <input type="range" id="sudden" min="0" max="1000" step="10" value="0" />
-            </div>
+          <div class="setting-group">
+            <label>判定調整: <span class="range-value" id="offset-value">0</span> ms</label>
+            <input type="range" id="judge-offset" min="-100" max="100" step="1" value="0" />
           </div>
         </div>
 
-        <div class="preview-canvas-wrap">
-          <canvas id="preview-canvas" width="160" height="280"></canvas>
-          <span class="preview-label">Preview</span>
+        <div class="checkbox-group">
+          <input type="checkbox" id="metronome" />
+          <label for="metronome">Metronome (メトロノーム)</label>
         </div>
+
+        <button class="btn btn-secondary" id="controller-btn">
+          Controller Settings (コントローラ設定)
+        </button>
       </div>
-
-      <div class="section-title">OPTIONS</div>
-
-      <div class="setting-row">
-        <div class="setting-group">
-          <label>プレイサイド</label>
-          <select id="play-side">
-            <option value="1P">1P (スクラッチ左)</option>
-            <option value="2P">2P (スクラッチ右)</option>
-          </select>
-        </div>
-        <div class="setting-group">
-          <label>判定調整: <span class="range-value" id="offset-value">0</span> ms</label>
-          <input type="range" id="judge-offset" min="-100" max="100" step="1" value="0" />
-        </div>
-      </div>
-
-      <div class="checkbox-group">
-        <input type="checkbox" id="metronome" />
-        <label for="metronome">Metronome (メトロノーム)</label>
-      </div>
-
-      <button class="btn btn-secondary" id="controller-btn" style="margin-bottom: 8px;">
-        Controller Settings (コントローラ設定)
-      </button>
 
       <button class="btn" id="start-btn">START</button>
       <div class="key-hint">

@@ -1,8 +1,8 @@
 import { Game, GameResult } from './core/Game';
-import { generateChart } from './chart/PatternGenerator';
+import { generateChart, PATTERN_CATALOG, findPatternById, getDefaultPatternId, CategoryEntry, SubcategoryEntry } from './chart/PatternGenerator';
 import { PatternType, PlaySettings, PlaySide, LaneIndex, GamepadMapping } from './types';
 import { PreviewRenderer } from './renderer/Renderer';
-import { greenNumberToHiSpeed } from './constants';
+import { greenNumberToHiSpeed, getNoteFillColor } from './constants';
 
 // ─── DOM Elements ───
 const settingsScreen = document.getElementById('settings-screen')!;
@@ -12,7 +12,10 @@ const controllerScreen = document.getElementById('controller-screen')!;
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const previewCanvas = document.getElementById('preview-canvas') as HTMLCanvasElement;
 
-const patternSelect = document.getElementById('pattern-type') as HTMLSelectElement;
+const patternCardsContainer = document.getElementById('pattern-cards')!;
+const patternBreadcrumb = document.getElementById('pattern-breadcrumb')!;
+const selectedPatternName = document.getElementById('selected-pattern-name')!;
+
 const bpmInput = document.getElementById('bpm') as HTMLInputElement;
 const measuresInput = document.getElementById('measures') as HTMLInputElement;
 const divisionSelect = document.getElementById('division') as HTMLSelectElement;
@@ -69,12 +72,250 @@ function saveGamepadMapping(): void {
   localStorage.setItem(MAPPING_KEY, JSON.stringify(gamepadMapping));
 }
 
+// ─── Card-based pattern selector ───
+
+type CardLevel = 'category' | 'subcategory' | 'pattern';
+
+interface CardState {
+  level: CardLevel;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  selectedPatternId: string;
+}
+
+const cardState: CardState = {
+  level: 'category',
+  categoryId: null,
+  subcategoryId: null,
+  selectedPatternId: getDefaultPatternId(),
+};
+
+/** Draw a mini chart preview on a small canvas */
+function drawMiniPreview(cvs: HTMLCanvasElement, patternId: string): void {
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return;
+
+  // Generate a short chart for preview
+  const chart = generateChart(patternId, { bpm: 150, measures: 2, division: 8 });
+  const w = cvs.width;
+  const h = cvs.height;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0a0a14';
+  ctx.fillRect(0, 0, w, h);
+
+  if (chart.notes.length === 0) return;
+
+  // Map lanes 1-7 to x positions (skip scratch for most patterns, show if present)
+  const hasScr = chart.notes.some(n => n.lane === 0);
+  const laneCount = hasScr ? 8 : 7;
+  const laneStart = hasScr ? 0 : 1;
+  const laneW = w / laneCount;
+
+  // Draw lane backgrounds
+  for (let i = 0; i < laneCount; i++) {
+    const lane = (laneStart + i) as LaneIndex;
+    const color = getNoteFillColor(lane);
+    ctx.fillStyle = color + '10';
+    ctx.fillRect(i * laneW, 0, laneW, h);
+  }
+
+  // Map time to y position (top = earliest, bottom = latest)
+  const minT = Math.min(...chart.notes.map(n => n.timeMs));
+  const maxT = Math.max(...chart.notes.map(n => n.timeMs));
+  const tRange = maxT - minT || 1;
+  const noteH = Math.max(2, Math.round(h / 28));
+  const margin = noteH + 2;
+
+  for (const note of chart.notes) {
+    const laneIdx = note.lane - laneStart;
+    if (laneIdx < 0 || laneIdx >= laneCount) continue;
+    const x = laneIdx * laneW + 1;
+    const nw = laneW - 2;
+    const t = (note.timeMs - minT) / tRange;
+    const y = margin + t * (h - margin * 2);
+
+    ctx.fillStyle = getNoteFillColor(note.lane);
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(x, y - noteH / 2, nw, noteH);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Draw a category-level preview showing representative notes from all patterns in that category */
+function drawCategoryPreview(cvs: HTMLCanvasElement, category: CategoryEntry): void {
+  // Use the first pattern of the first subcategory
+  const firstPat = category.subcategories[0]?.patterns[0];
+  if (firstPat) {
+    drawMiniPreview(cvs, firstPat.id);
+  }
+}
+
+/** Draw a subcategory-level preview */
+function drawSubcategoryPreview(cvs: HTMLCanvasElement, subcategory: SubcategoryEntry): void {
+  const firstPat = subcategory.patterns[0];
+  if (firstPat) {
+    drawMiniPreview(cvs, firstPat.id);
+  }
+}
+
+function renderCards(): void {
+  patternCardsContainer.innerHTML = '';
+  renderBreadcrumb();
+
+  if (cardState.level === 'category') {
+    for (const cat of PATTERN_CATALOG) {
+      const card = createCard(cat.label, (cvs) => drawCategoryPreview(cvs, cat), cat.id === cardState.categoryId && cardState.level === 'category');
+      card.addEventListener('click', () => {
+        cardState.categoryId = cat.id;
+        cardState.level = 'subcategory';
+        renderCards();
+      });
+      patternCardsContainer.appendChild(card);
+    }
+  } else if (cardState.level === 'subcategory') {
+    const cat = PATTERN_CATALOG.find(c => c.id === cardState.categoryId);
+    if (!cat) return;
+    for (const sub of cat.subcategories) {
+      const card = createCard(sub.label, (cvs) => drawSubcategoryPreview(cvs, sub));
+      card.addEventListener('click', () => {
+        cardState.subcategoryId = sub.id;
+        cardState.level = 'pattern';
+        renderCards();
+      });
+      patternCardsContainer.appendChild(card);
+    }
+  } else if (cardState.level === 'pattern') {
+    const cat = PATTERN_CATALOG.find(c => c.id === cardState.categoryId);
+    const sub = cat?.subcategories.find(s => s.id === cardState.subcategoryId);
+    if (!sub) return;
+    for (const pat of sub.patterns) {
+      const isSelected = pat.id === cardState.selectedPatternId;
+      const card = createCard(pat.label, (cvs) => drawMiniPreview(cvs, pat.id), isSelected);
+      card.addEventListener('click', () => {
+        cardState.selectedPatternId = pat.id;
+        updateSelectedDisplay();
+        renderCards(); // Re-render to update selected state
+      });
+      patternCardsContainer.appendChild(card);
+    }
+  }
+}
+
+function createCard(label: string, drawFn: (cvs: HTMLCanvasElement) => void, selected = false): HTMLDivElement {
+  const card = document.createElement('div');
+  card.className = 'pattern-card' + (selected ? ' selected' : '');
+
+  const cvs = document.createElement('canvas');
+  cvs.width = 120;
+  cvs.height = 56;
+  card.appendChild(cvs);
+
+  const lbl = document.createElement('div');
+  lbl.className = 'pattern-card-label';
+  lbl.textContent = label;
+  card.appendChild(lbl);
+
+  // Draw preview after append so dimensions are set
+  requestAnimationFrame(() => drawFn(cvs));
+
+  return card;
+}
+
+function renderBreadcrumb(): void {
+  patternBreadcrumb.innerHTML = '';
+
+  // Root
+  const root = document.createElement('span');
+  root.className = 'breadcrumb-item';
+  root.textContent = 'ALL';
+  root.addEventListener('click', () => {
+    cardState.level = 'category';
+    renderCards();
+  });
+  patternBreadcrumb.appendChild(root);
+
+  if (cardState.level === 'subcategory' || cardState.level === 'pattern') {
+    const cat = PATTERN_CATALOG.find(c => c.id === cardState.categoryId);
+    if (cat) {
+      appendSep();
+      const catEl = document.createElement('span');
+      catEl.className = cardState.level === 'subcategory' ? 'breadcrumb-current' : 'breadcrumb-item';
+      catEl.textContent = cat.label;
+      if (cardState.level === 'pattern') {
+        catEl.addEventListener('click', () => {
+          cardState.level = 'subcategory';
+          renderCards();
+        });
+      }
+      patternBreadcrumb.appendChild(catEl);
+    }
+  }
+
+  if (cardState.level === 'pattern') {
+    const cat = PATTERN_CATALOG.find(c => c.id === cardState.categoryId);
+    const sub = cat?.subcategories.find(s => s.id === cardState.subcategoryId);
+    if (sub) {
+      appendSep();
+      const subEl = document.createElement('span');
+      subEl.className = 'breadcrumb-current';
+      subEl.textContent = sub.label;
+      patternBreadcrumb.appendChild(subEl);
+    }
+  }
+
+  function appendSep(): void {
+    const sep = document.createElement('span');
+    sep.className = 'breadcrumb-sep';
+    sep.textContent = '>';
+    patternBreadcrumb.appendChild(sep);
+  }
+}
+
+function updateSelectedDisplay(): void {
+  const found = findPatternById(cardState.selectedPatternId);
+  if (found) {
+    selectedPatternName.textContent = `${found.category.label} > ${found.subcategory.label} > ${found.pattern.label}`;
+  } else {
+    selectedPatternName.textContent = '---';
+  }
+}
+
+/** Navigate card state to show the selected pattern's category/subcategory */
+function navigateToPattern(patternId: string): void {
+  const found = findPatternById(patternId);
+  if (found) {
+    cardState.categoryId = found.category.id;
+    cardState.subcategoryId = found.subcategory.id;
+    cardState.selectedPatternId = found.pattern.id;
+    cardState.level = 'pattern';
+  }
+}
+
+// ─── Tab switching ───
+const tabs = document.querySelectorAll('.settings-tab');
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    const tabId = (tab as HTMLElement).dataset.tab;
+    tabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+    document.getElementById(`tab-${tabId}`)?.classList.add('active');
+  });
+});
+
+// ─── Settings persistence ───
+
 function loadSettings(): void {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const s: SavedSettings = JSON.parse(raw);
-    patternSelect.value = s.pattern;
+
+    // Restore pattern selection
+    const patternId = s.pattern ?? getDefaultPatternId();
+    navigateToPattern(patternId);
+
     bpmInput.value = String(s.bpm);
     measuresInput.value = String(s.measures);
     divisionSelect.value = String(s.division);
@@ -94,7 +335,7 @@ function loadSettings(): void {
 
 function saveSettings(): void {
   const s: SavedSettings = {
-    pattern: patternSelect.value,
+    pattern: cardState.selectedPatternId,
     bpm: Number(bpmInput.value),
     measures: Number(measuresInput.value),
     division: Number(divisionSelect.value),
@@ -166,14 +407,12 @@ function enterFullscreen(): void {
 }
 
 function resizeGameCanvas(): void {
-  // Use the actual display size of the game screen
   const w = gameScreen.clientWidth || window.innerWidth;
   const h = gameScreen.clientHeight || window.innerHeight;
   canvas.width = w;
   canvas.height = h;
 }
 
-// Re-layout on fullscreen change or window resize
 document.addEventListener('fullscreenchange', () => {
   if (gameScreen.style.display !== 'none') {
     resizeGameCanvas();
@@ -204,7 +443,7 @@ function getPlaySettings(): PlaySettings {
 }
 
 function startGame(): void {
-  const pattern = patternSelect.value as PatternType;
+  const pattern = cardState.selectedPatternId as PatternType;
   const bpm = Number(bpmInput.value);
   const measures = Number(measuresInput.value);
   const division = Number(divisionSelect.value);
@@ -218,7 +457,6 @@ function startGame(): void {
   showScreen('game');
   enterFullscreen();
 
-  // Small delay to let fullscreen settle before sizing canvas
   requestAnimationFrame(() => {
     resizeGameCanvas();
     currentGame = new Game(canvas, gamepadMapping, selectedGamepadIndex);
@@ -246,11 +484,9 @@ function showResult(result: GameResult): void {
   const pct = maxScore > 0 ? ((result.score / maxScore) * 100).toFixed(1) : '0.0';
   document.getElementById('r-score')!.textContent = `${result.score} / ${maxScore} (${pct}%)`;
 
-  // FAST/SLOW
   const fsEl = document.getElementById('r-fastslow')!;
   fsEl.innerHTML = `<span style="color:#4488ff">${result.fastCount}</span> / <span style="color:#ff4444">${result.slowCount}</span>`;
 
-  // Average delta
   const deltaEl = document.getElementById('r-delta')!;
   const mean = result.meanDeltaMs;
   const sign = mean >= 0 ? '+' : '';
@@ -384,7 +620,6 @@ function updateGpStatus(): void {
     }
   }
 
-  // Update dropdown
   const prevValue = gamepadSelect.value;
   gamepadSelect.innerHTML = '<option value="">自動検出</option>';
   for (const gp of connected) {
@@ -393,7 +628,6 @@ function updateGpStatus(): void {
     opt.textContent = `#${gp.index}: ${gp.id}`;
     gamepadSelect.appendChild(opt);
   }
-  // Restore selection
   if (selectedGamepadIndex !== null) {
     gamepadSelect.value = String(selectedGamepadIndex);
   } else {
@@ -450,5 +684,7 @@ window.addEventListener('gamepaddisconnected', () => updateGpStatus());
 // ─── Init ───
 loadGamepadMapping();
 loadSettings();
+renderCards();
+updateSelectedDisplay();
 updateDisplayValues();
 showScreen('settings');

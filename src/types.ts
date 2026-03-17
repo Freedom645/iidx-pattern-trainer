@@ -17,14 +17,7 @@ export interface Chart {
   totalMeasures: number;
 }
 
-export type PatternType =
-  | 'same-color-stairs'
-  | 'mixed-color-stairs'
-  | 'trill'
-  | 'double-trill'
-  | 'chord'
-  | 'random'
-  | 'scratch-mix';
+export type PatternType = string;
 
 export type PlaySide = '1P' | '2P';
 
