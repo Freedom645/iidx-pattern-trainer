@@ -1,4 +1,4 @@
-import { Chart, Note, LaneIndex, PatternType, GenerateOptions } from '../types';
+import { Chart, Note, LaneIndex, PatternType, GenerateOptions, ChartOption } from '../types';
 import { LEAD_IN_MS } from '../constants';
 
 // ─── Pattern Catalog ───
@@ -25,29 +25,34 @@ export const PATTERN_CATALOG: CategoryEntry[] = [
     id: 'stairs', label: '階段',
     subcategories: [
       {
-        id: 'same-black', label: '同色階段（黒鍵）',
+        id: 'same-color', label: '同色階段',
         patterns: [
-          { id: 'same-black-2', label: '2連' },
-          { id: 'same-black-3', label: '3連' },
+          { id: 'same-black', label: '黒鍵' },
+          { id: 'same-white', label: '白鍵' },
+          { id: 'same-black-spiral', label: '黒鍵螺旋' },
+          { id: 'same-white-spiral', label: '白鍵螺旋' },
         ],
       },
       {
-        id: 'same-white', label: '同色階段（白鍵）',
+        id: 'pure', label: '純正階段',
         patterns: [
-          { id: 'same-white-2', label: '2連' },
-          { id: 'same-white-3', label: '3連' },
-          { id: 'same-white-4', label: '4連' },
+          { id: 'pure-3', label: '3連' },
+          { id: 'pure-4', label: '4連' },
+          { id: 'pure-5', label: '5連' },
+          { id: 'pure-6', label: '6連' },
+          { id: 'pure-7', label: '7連' },
+          { id: 'pure-3-spiral', label: '3連螺旋' },
+          { id: 'pure-4-spiral', label: '4連螺旋' },
+          { id: 'pure-5-spiral', label: '5連螺旋' },
+          { id: 'pure-6-spiral', label: '6連螺旋' },
+          { id: 'pure-7-spiral', label: '7連螺旋' },
         ],
       },
       {
-        id: 'mixed', label: '混色階段',
+        id: 'mixed-stair', label: '混色階段',
         patterns: [
-          { id: 'mixed-2', label: '2連' },
-          { id: 'mixed-3', label: '3連' },
-          { id: 'mixed-4', label: '4連' },
-          { id: 'mixed-5', label: '5連' },
-          { id: 'mixed-6', label: '6連' },
-          { id: 'mixed-7', label: '7連' },
+          { id: 'mixed-wb', label: '白2-黒2' },
+          { id: 'mixed-bw', label: '黒2-白2' },
         ],
       },
     ],
@@ -158,19 +163,36 @@ function buildChart(beats: BeatNote[], opts: GenerateOptions): Chart {
 }
 
 function generateBeats(type: PatternType, opts: GenerateOptions): BeatNote[] {
-  // Stairs
-  if (type.startsWith('same-black-')) return stairPattern(opts, BLACK_LANES, Number(type.split('-')[2]));
-  if (type.startsWith('same-white-')) return stairPattern(opts, WHITE_LANES, Number(type.split('-')[2]));
-  if (type.startsWith('mixed-')) return stairPattern(opts, ALL_KEY_LANES, Number(type.split('-')[1]));
+  // ─── Same-color stairs ───
+  if (type === 'same-black') return repeatSequence(opts, [2, 4, 6] as LaneIndex[]);
+  if (type === 'same-white') return repeatSequence(opts, [1, 3, 5, 7] as LaneIndex[]);
+  if (type === 'same-black-spiral') return repeatSequence(opts, spiralOf([2, 4, 6] as LaneIndex[]));
+  if (type === 'same-white-spiral') return repeatSequence(opts, spiralOf([1, 3, 5, 7] as LaneIndex[]));
 
-  // Chords
+  // ─── Pure stairs ───
+  if (type === 'pure-3') return repeatSequence(opts, seqRange(1, 3));
+  if (type === 'pure-4') return repeatSequence(opts, seqRange(1, 4));
+  if (type === 'pure-5') return repeatSequence(opts, seqRange(1, 5));
+  if (type === 'pure-6') return repeatSequence(opts, seqRange(1, 6));
+  if (type === 'pure-7') return repeatSequence(opts, seqRange(1, 7));
+  if (type === 'pure-3-spiral') return repeatSequence(opts, spiralOf(seqRange(1, 3)));
+  if (type === 'pure-4-spiral') return repeatSequence(opts, spiralOf(seqRange(1, 4)));
+  if (type === 'pure-5-spiral') return repeatSequence(opts, spiralOf(seqRange(1, 5)));
+  if (type === 'pure-6-spiral') return repeatSequence(opts, spiralOf(seqRange(1, 6)));
+  if (type === 'pure-7-spiral') return repeatSequence(opts, spiralOf(seqRange(1, 7)));
+
+  // ─── Mixed-color stairs ───
+  if (type === 'mixed-wb') return repeatSequence(opts, [1, 3, 4, 6] as LaneIndex[]);
+  if (type === 'mixed-bw') return repeatSequence(opts, [2, 4, 5, 7] as LaneIndex[]);
+
+  // ─── Chords ───
   if (type === 'chord-2-same') return chordPattern(opts, getSameColorChords(2));
   if (type === 'chord-2-keima') return chordPattern(opts, getKeimaChords());
   if (type === 'chord-2-adj') return chordPattern(opts, getAdjacentChords());
   if (type === 'chord-3-mixed') return chordPattern(opts, getMixedChords(3));
   if (type === 'chord-4-mixed') return chordPattern(opts, getMixedChords(4));
 
-  // Trills
+  // ─── Trills ───
   if (type === 'trill-same') return trillPattern(opts, pickSameColorTrillPair());
   if (type === 'trill-mixed') return trillPattern(opts, pickMixedColorTrillPair());
 
@@ -185,55 +207,47 @@ function generateBeats(type: PatternType, opts: GenerateOptions): BeatNote[] {
   if (type === 'dtrill-wb') return doubleTrillPattern(opts, pick2From(WHITE_LANES), pick2From(BLACK_LANES));
   if (type === 'dtrill-bb') return doubleTrillPattern(opts, pick2From(BLACK_LANES), pick2From(BLACK_LANES, true));
 
-  // Other
-  if (type === 'random') return random(opts);
+  // ─── Other ───
+  if (type === 'random') return randomPattern(opts);
   if (type === 'scratch-mix') return scratchMix(opts);
 
-  // Fallback (legacy IDs)
-  return random(opts);
+  // Fallback
+  return randomPattern(opts);
 }
 
-// ─── Stair generator ───
+// ─── Sequence helpers ───
 
-function stairPattern(opts: GenerateOptions, laneSet: LaneIndex[], groupSize: number): BeatNote[] {
+/** Create a lane sequence [from, from+1, ..., to] */
+function seqRange(from: number, to: number): LaneIndex[] {
+  const seq: LaneIndex[] = [];
+  for (let i = from; i <= to; i++) seq.push(i as LaneIndex);
+  return seq;
+}
+
+/** Turn [a,b,c,d] into [a,b,c,d,c,b] (bounce back without repeating endpoints) */
+function spiralOf(lanes: LaneIndex[]): LaneIndex[] {
+  if (lanes.length <= 1) return lanes;
+  const result = [...lanes];
+  for (let i = lanes.length - 2; i >= 1; i--) {
+    result.push(lanes[i]);
+  }
+  return result;
+}
+
+/** Repeat a fixed lane sequence across all measures */
+function repeatSequence(opts: GenerateOptions, sequence: LaneIndex[]): BeatNote[] {
   const beats: BeatNote[] = [];
   const step = 4 / opts.division;
   let pos = 0;
-
-  // Build ascending/descending sequences from the lane set
-  const seqUp = buildStairSequence(laneSet, groupSize, false);
-  const seqDown = buildStairSequence(laneSet, groupSize, true);
-
+  let idx = 0;
   for (let m = 0; m < opts.measures; m++) {
-    const seq = m % 2 === 0 ? seqUp : seqDown;
-    const notesPerMeasure = opts.division;
-    for (let i = 0; i < notesPerMeasure; i++) {
-      beats.push({ lane: seq[i % seq.length], beatTime: pos });
+    for (let i = 0; i < opts.division; i++) {
+      beats.push({ lane: sequence[idx % sequence.length], beatTime: pos });
+      idx++;
       pos += step;
     }
   }
   return beats;
-}
-
-function buildStairSequence(laneSet: LaneIndex[], groupSize: number, descending: boolean): LaneIndex[] {
-  // Create overlapping stair groups from the lane set
-  // e.g. laneSet=[1,2,3,4,5,6,7], groupSize=3 → [1,2,3, 2,3,4, 3,4,5, ...]
-  // but simpler: just cycle through the lane set in groups
-  const lanes = descending ? [...laneSet].reverse() : [...laneSet];
-  const seq: LaneIndex[] = [];
-
-  if (groupSize >= lanes.length) {
-    // Full run through all lanes
-    return lanes;
-  }
-
-  // Sliding window approach for stair-like patterns
-  for (let start = 0; start <= lanes.length - groupSize; start++) {
-    for (let j = 0; j < groupSize; j++) {
-      seq.push(lanes[start + j]);
-    }
-  }
-  return seq;
 }
 
 // ─── Chord generators ───
@@ -259,15 +273,14 @@ function chordPattern(opts: GenerateOptions, chords: LaneIndex[][]): BeatNote[] 
 function getSameColorChords(size: number): LaneIndex[][] {
   if (size === 2) {
     return [
-      [1, 3], [3, 5], [5, 7], [1, 5], [1, 7], [3, 7],  // white pairs
-      [2, 4], [4, 6], [2, 6],  // black pairs
+      [1, 3], [3, 5], [5, 7], [1, 5], [1, 7], [3, 7],
+      [2, 4], [4, 6], [2, 6],
     ];
   }
   return getMixedChords(size);
 }
 
 function getKeimaChords(): LaneIndex[][] {
-  // Keima (knight-move): skip one lane
   return [
     [1, 4], [2, 5], [3, 6], [4, 7],
     [7, 4], [6, 3], [5, 2], [4, 1],
@@ -282,7 +295,6 @@ function getAdjacentChords(): LaneIndex[][] {
 }
 
 function getMixedChords(size: number): LaneIndex[][] {
-  // Generate various chord combinations of the given size
   const chords: LaneIndex[][] = [];
   const lanes = ALL_KEY_LANES;
 
@@ -298,8 +310,6 @@ function getMixedChords(size: number): LaneIndex[][] {
     }
   }
   combine(0, []);
-
-  // Shuffle deterministically for variety
   return shuffleDeterministic(chords);
 }
 
@@ -332,7 +342,6 @@ function trillPattern(opts: GenerateOptions, pair: [LaneIndex, LaneIndex]): Beat
 }
 
 function halfTrillPattern(opts: GenerateOptions, groupA: LaneIndex[], single: LaneIndex[]): BeatNote[] {
-  // 1.5 trill: alternate between 2-note group and 1-note
   const beats: BeatNote[] = [];
   const step = 4 / opts.division;
   let pos = 0;
@@ -341,13 +350,9 @@ function halfTrillPattern(opts: GenerateOptions, groupA: LaneIndex[], single: La
     const notesPerMeasure = opts.division;
     for (let i = 0; i < notesPerMeasure; i++) {
       if (i % 2 === 0) {
-        for (const lane of groupA) {
-          beats.push({ lane, beatTime: pos });
-        }
+        for (const lane of groupA) beats.push({ lane, beatTime: pos });
       } else {
-        for (const lane of single) {
-          beats.push({ lane, beatTime: pos });
-        }
+        for (const lane of single) beats.push({ lane, beatTime: pos });
       }
       pos += step;
     }
@@ -364,9 +369,7 @@ function doubleTrillPattern(opts: GenerateOptions, groupA: LaneIndex[], groupB: 
     const notesPerMeasure = opts.division;
     for (let i = 0; i < notesPerMeasure; i++) {
       const group = i % 2 === 0 ? groupA : groupB;
-      for (const lane of group) {
-        beats.push({ lane, beatTime: pos });
-      }
+      for (const lane of group) beats.push({ lane, beatTime: pos });
       pos += step;
     }
   }
@@ -392,7 +395,6 @@ function pickMixedColorTrillPair(): [LaneIndex, LaneIndex] {
 
 function pick2From(lanes: LaneIndex[], alternate = false): LaneIndex[] {
   if (alternate && lanes.length >= 4) {
-    // Pick a different pair to avoid overlap with first pick
     const idx = Math.floor(Math.random() * (lanes.length - 1)) + 1;
     return [lanes[idx % lanes.length], lanes[(idx + 1) % lanes.length]];
   }
@@ -406,7 +408,7 @@ function pick1From(lanes: LaneIndex[]): LaneIndex[] {
 
 // ─── Other patterns ───
 
-function random(opts: GenerateOptions): BeatNote[] {
+function randomPattern(opts: GenerateOptions): BeatNote[] {
   const beats: BeatNote[] = [];
   const step = 4 / opts.division;
   let pos = 0;
@@ -444,6 +446,53 @@ function scratchMix(opts: GenerateOptions): BeatNote[] {
     }
   }
   return beats;
+}
+
+// ─── Lane option (Regular / Random / Mirror / Rotation) ───
+
+export function applyLaneOption(
+  chart: Chart,
+  option: ChartOption,
+  rotation: number
+): Chart {
+  if (option === 'regular' && rotation === 0) return chart;
+
+  // Build lane mapping: mapping[originalLane] = newLane
+  // Scratch (lane 0) is never remapped
+  const mapping: number[] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+  if (option === 'random') {
+    // Random permutation of keys 1-7
+    const keys: number[] = [1, 2, 3, 4, 5, 6, 7];
+    for (let i = keys.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [keys[i], keys[j]] = [keys[j], keys[i]];
+    }
+    for (let i = 0; i < 7; i++) {
+      mapping[i + 1] = keys[i];
+    }
+  } else {
+    // Apply rotation first
+    if (rotation > 0) {
+      for (let i = 1; i <= 7; i++) {
+        mapping[i] = ((i - 1 + rotation) % 7) + 1;
+      }
+    }
+    // Apply mirror on top (reverse keys 1-7)
+    if (option === 'mirror') {
+      const temp = [...mapping];
+      for (let i = 1; i <= 7; i++) {
+        mapping[i] = 8 - temp[i];
+      }
+    }
+  }
+
+  const newNotes = chart.notes.map(note => ({
+    ...note,
+    lane: mapping[note.lane] as LaneIndex,
+  }));
+
+  return { ...chart, notes: newNotes };
 }
 
 // ─── Lookup helpers ───

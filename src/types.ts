@@ -30,6 +30,8 @@ export interface PlaySettings {
   judgeOffset: number; // ms: positive = notes judged later, negative = earlier
 }
 
+export type ChartOption = 'regular' | 'random' | 'mirror';
+
 export type GamepadMapping = Record<number, LaneIndex>;
 
 export interface JudgeResult {

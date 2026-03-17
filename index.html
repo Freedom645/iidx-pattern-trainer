@@ -123,9 +123,40 @@
     .chart-settings-row {
       display: flex;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
     .chart-settings-row .setting-group { flex: 1; }
+
+    /* ─── Chart option row ─── */
+    .chart-option-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+      align-items: flex-end;
+    }
+    .chart-option-row .setting-group { flex: 1; }
+    .rotation-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .rotation-inline input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #00d4ff;
+    }
+    .rotation-inline input[type="number"] {
+      width: 56px;
+      padding: 5px 6px;
+      background: #0f0f23;
+      color: #fff;
+      border: 1px solid #444;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .rotation-inline input[type="number"]:disabled {
+      opacity: 0.4;
+    }
 
     /* ─── Tabs ─── */
     .settings-tabs {
@@ -453,6 +484,25 @@
             <option value="8" selected>8分</option>
             <option value="16">16分</option>
           </select>
+        </div>
+      </div>
+
+      <!-- Chart option (Regular / Random / Mirror / Rotation) -->
+      <div class="chart-option-row">
+        <div class="setting-group">
+          <label>譜面オプション</label>
+          <select id="chart-option">
+            <option value="regular">正規</option>
+            <option value="random">ランダム</option>
+            <option value="mirror">ミラー</option>
+          </select>
+        </div>
+        <div class="setting-group">
+          <label>ローテーション</label>
+          <div class="rotation-inline">
+            <input type="checkbox" id="rotation-enable" />
+            <input type="number" id="rotation-value" min="1" max="6" value="1" disabled />
+          </div>
         </div>
       </div>
 

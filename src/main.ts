@@ -1,6 +1,6 @@
 import { Game, GameResult } from './core/Game';
-import { generateChart, PATTERN_CATALOG, findPatternById, getDefaultPatternId, CategoryEntry, SubcategoryEntry } from './chart/PatternGenerator';
-import { PatternType, PlaySettings, PlaySide, LaneIndex, GamepadMapping } from './types';
+import { generateChart, applyLaneOption, PATTERN_CATALOG, findPatternById, getDefaultPatternId, CategoryEntry, SubcategoryEntry } from './chart/PatternGenerator';
+import { PatternType, PlaySettings, PlaySide, LaneIndex, GamepadMapping, ChartOption } from './types';
 import { PreviewRenderer } from './renderer/Renderer';
 import { greenNumberToHiSpeed, getNoteFillColor } from './constants';
 
@@ -31,6 +31,10 @@ const judgeOffsetInput = document.getElementById('judge-offset') as HTMLInputEle
 const offsetValue = document.getElementById('offset-value')!;
 const playSideSelect = document.getElementById('play-side') as HTMLSelectElement;
 const gamepadSelect = document.getElementById('gamepad-select') as HTMLSelectElement;
+const chartOptionSelect = document.getElementById('chart-option') as HTMLSelectElement;
+const rotationEnableCheckbox = document.getElementById('rotation-enable') as HTMLInputElement;
+const rotationValueInput = document.getElementById('rotation-value') as HTMLInputElement;
+
 const startBtn = document.getElementById('start-btn')!;
 const retryBtn = document.getElementById('retry-btn')!;
 const backBtn = document.getElementById('back-btn')!;
@@ -55,6 +59,9 @@ interface SavedSettings {
   playSide?: PlaySide;
   gamepadIndex?: number | null;
   judgeOffset?: number;
+  chartOption?: ChartOption;
+  rotationEnabled?: boolean;
+  rotationValue?: number;
 }
 
 // ─── Gamepad mapping state ───
@@ -71,6 +78,20 @@ function loadGamepadMapping(): void {
 function saveGamepadMapping(): void {
   localStorage.setItem(MAPPING_KEY, JSON.stringify(gamepadMapping));
 }
+
+// ─── Chart option UI logic ───
+
+function updateRotationState(): void {
+  const isRandom = chartOptionSelect.value === 'random';
+  rotationEnableCheckbox.disabled = isRandom;
+  rotationValueInput.disabled = isRandom || !rotationEnableCheckbox.checked;
+  if (isRandom) {
+    rotationEnableCheckbox.checked = false;
+  }
+}
+
+chartOptionSelect.addEventListener('change', updateRotationState);
+rotationEnableCheckbox.addEventListener('change', updateRotationState);
 
 // ─── Card-based pattern selector ───
 
@@ -326,6 +347,10 @@ function loadSettings(): void {
     judgeOffsetInput.value = String(s.judgeOffset ?? 0);
     offsetValue.textContent = String(s.judgeOffset ?? 0);
     playSideSelect.value = s.playSide ?? '1P';
+    chartOptionSelect.value = s.chartOption ?? 'regular';
+    rotationEnableCheckbox.checked = s.rotationEnabled ?? false;
+    rotationValueInput.value = String(s.rotationValue ?? 1);
+    updateRotationState();
     if (s.gamepadIndex !== undefined && s.gamepadIndex !== null) {
       selectedGamepadIndex = s.gamepadIndex;
     }
@@ -346,6 +371,9 @@ function saveSettings(): void {
     playSide: playSideSelect.value as PlaySide,
     gamepadIndex: selectedGamepadIndex,
     judgeOffset: Number(judgeOffsetInput.value),
+    chartOption: chartOptionSelect.value as ChartOption,
+    rotationEnabled: rotationEnableCheckbox.checked,
+    rotationValue: Number(rotationValueInput.value),
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -429,6 +457,7 @@ let currentGame: Game | null = null;
 let lastSettings: {
   pattern: PatternType; bpm: number; measures: number;
   division: number; play: PlaySettings;
+  chartOption: ChartOption; rotation: number;
 } | null = null;
 
 function getPlaySettings(): PlaySettings {
@@ -442,17 +471,27 @@ function getPlaySettings(): PlaySettings {
   };
 }
 
+function getChartOptionValues(): { chartOption: ChartOption; rotation: number } {
+  const chartOption = chartOptionSelect.value as ChartOption;
+  const rotation = (chartOption !== 'random' && rotationEnableCheckbox.checked)
+    ? Number(rotationValueInput.value)
+    : 0;
+  return { chartOption, rotation };
+}
+
 function startGame(): void {
   const pattern = cardState.selectedPatternId as PatternType;
   const bpm = Number(bpmInput.value);
   const measures = Number(measuresInput.value);
   const division = Number(divisionSelect.value);
   const play = getPlaySettings();
+  const { chartOption, rotation } = getChartOptionValues();
 
-  lastSettings = { pattern, bpm, measures, division, play };
+  lastSettings = { pattern, bpm, measures, division, play, chartOption, rotation };
   saveSettings();
 
-  const chart = generateChart(pattern, { bpm, measures, division });
+  let chart = generateChart(pattern, { bpm, measures, division });
+  chart = applyLaneOption(chart, chartOption, rotation);
 
   showScreen('game');
   enterFullscreen();
@@ -512,8 +551,9 @@ startBtn.addEventListener('click', startGame);
 
 retryBtn.addEventListener('click', () => {
   if (lastSettings) {
-    const { pattern, bpm, measures, division, play } = lastSettings;
-    const chart = generateChart(pattern, { bpm, measures, division });
+    const { pattern, bpm, measures, division, play, chartOption, rotation } = lastSettings;
+    let chart = generateChart(pattern, { bpm, measures, division });
+    chart = applyLaneOption(chart, chartOption, rotation);
     showScreen('game');
     enterFullscreen();
     requestAnimationFrame(() => {
